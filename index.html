@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Ondulatória</title>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #070b14;
+            --surface: #0d1526;
+            --surface2: #111d35;
+            --border: rgba(99, 179, 237, 0.12);
+            --cyan: #38bdf8;
+            --cyan-dim: rgba(56, 189, 248, 0.15);
+            --cyan-glow: rgba(56, 189, 248, 0.4);
+            --green: #34d399;
+            --green-dim: rgba(52, 211, 153, 0.12);
+            --amber: #fbbf24;
+            --text: #e2e8f0;
+            --muted: #4a6580;
+            --tick: rgba(56, 189, 248, 0.08);
+            --canvas-bg: #070b14;
+            --overlay-bg: rgba(7, 11, 20, 0.75);
+        }
+
+```
+    :root.light {
+        --bg: #f0f4f8;
+        --surface: #ffffff;
+        --surface2: #e8eef5;
+        --border: rgba(14, 116, 144, 0.15);
+        --cyan: #0284c7;
+        --cyan-dim: rgba(2, 132, 199, 0.12);
+        --cyan-glow: rgba(2, 132, 199, 0.3);
+        --green: #059669;
+        --green-dim: rgba(5, 150, 105, 0.1);
+        --amber: #d97706;
+        --text: #0f172a;
+        --muted: #64748b;
+        --tick: rgba(2, 132, 199, 0.07);
+        --canvas-bg: #f8fafc;
+        --overlay-bg: rgba(240, 244, 248, 0.82);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: 'DM Sans', sans-serif;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2rem 1rem;
+        transition: background 0.35s, color 0.35s;
+        background-image:
+            radial-gradient(ellipse 80% 50% at 50% -20%, rgba(56,189,248,0.07) 0%, transparent 60%),
+            radial-gradient(ellipse 60% 40% at 80% 110%, rgba(52,211,153,0.05) 0%, transparent 50%);
+    }
+
+    :root.light body {
+        background-image:
+            radial-gradient(ellipse 80% 50% at 50% -20%, rgba(2,132,199,0.06) 0%, transparent 60%),
+            radial-gradient(ellipse 60% 40% at 80% 110%, rgba(5,150,105,0.04) 0%, transparent 50%);
+    }
+
+    .shell {
+        width: 100%;
+        max-width: 900px;
+    }
+
+    /* ── Header ── */
+    .header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 2rem;
+        padding-bottom: 1rem;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .header h1 {
+        font-family: 'Space Mono', monospace;
+        font-size: 1.25rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        color: var(--cyan);
+        text-transform: uppercase;
+    }
+
+    .header-tag {
+        font-family: 'Space Mono', monospace;
+        font-size: 0.7rem;
+        color: var(--muted);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+    }
+
+    /* ── Theme toggle ── */
+    .theme-toggle {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .toggle-track {
+        position: relative;
+        width: 44px;
+        height: 24px;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: 99px;
+        cursor: pointer;
+        transition: background 0.3s, border-color 0.3s;
+        flex-shrink: 0;
+    }
+
+    .toggle-track:hover { border-color: var(--cyan); }
+
+    .toggle-thumb {
+        position: absolute;
+        top: 3px; left: 3px;
+        width: 16px; height: 16px;
+        border-radius: 50%;
+        background: var(--cyan);
+        transition: transform 0.3s cubic-bezier(.4,0,.2,1), background 0.3s;
+    }
+
+    :root.light .toggle-thumb { transform: translateX(20px); }
+
+    .toggle-icon {
+        font-family: 'Space Mono', monospace;
+        font-size: 0.6rem;
+        color: var(--muted);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        user-select: none;
+        transition: color 0.3s;
+    }
+
+    /* ── Canvas wrapper ── */
+    .canvas-wrap {
+        position: relative;
+        background: var(--canvas-bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+        margin-bottom: 1.5rem;
+        transition: background 0.35s, border-color 0.35s;
+    }
+
+    .canvas-wrap::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: repeating-linear-gradient(
+            90deg,
+            transparent 0px,
+            transparent 39px,
+            var(--tick) 39px,
+            var(--tick) 40px
+        ),
+        repeating-linear-gradient(
+            0deg,
+            transparent 0px,
+            transparent 39px,
+            var(--tick) 39px,
+            var(--tick) 40px
+        );
+        pointer-events: none;
+    }
+
+    .canvas-label {
+        position: absolute;
+        top: 10px;
+        left: 14px;
+        font-family: 'Space Mono', monospace;
+        font-size: 0.65rem;
+        color: var(--muted);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        z-index: 2;
+    }
+
+    canvas {
+        display: block;
+        width: 100%;
+        height: 220px;
+    }
+
+    /* ── Start button overlay ── */
+    .start-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--overlay-bg);
+        backdrop-filter: blur(6px);
+        z-index: 10;
+        transition: opacity 0.4s;
+    }
+
+    .start-overlay.hidden {
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    .start-btn {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.875rem 2rem;
+        background: var(--cyan);
+        color: #000;
+        border: none;
+        border-radius: 8px;
+        font-family: 'Space Mono', monospace;
+        font-size: 0.85rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        cursor: pointer;
+        transition: all 0.2s;
+        box-shadow: 0 0 30px var(--cyan-glow);
+    }
+
+    .start-btn:hover {
+        background: #7dd3fc;
+        transform: scale(1.03);
+        box-shadow: 0 0 50px var(--cyan-glow);
+    }
+
+    .start-btn svg { width: 20px; height: 20px; }
+
+    /* ── Stats ── */
+    .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .stat {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 1rem 1.25rem;
+        position: relative;
+        overflow: hidden;
+        transition: background 0.35s, border-color 0.35s;
+    }
+
+    .stat::before {
+        content: '';
+        position: absolute;
+        top: 0; left: 0; right: 0;
+        height: 2px;
+        background: var(--cyan);
+    }
+
+    .stat.green::before { background: var(--green); }
+    .stat.amber::before { background: var(--amber); }
+
+    .stat-val {
+        font-family: 'Space Mono', monospace;
+        font-size: 1.8rem;
+        font-weight: 700;
+        color: var(--cyan);
+        line-height: 1;
+        margin-bottom: 0.4rem;
+        transition: color 0.2s;
+    }
+
+    .stat.green .stat-val { color: var(--green); }
+    .stat.amber .stat-val { color: var(--amber); }
+
+    .stat-unit {
+        font-family: 'Space Mono', monospace;
+        font-size: 0.7rem;
+        color: var(--muted);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    /* ── Controls ── */
+    .controls {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .ctrl {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 1rem 1.25rem;
+        transition: background 0.35s, border-color 0.35s;
+    }
+
+    .ctrl-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.75rem;
+    }
+
+    .ctrl-name {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+    }
+
+    .ctrl-val {
+        font-family: 'Space Mono', monospace;
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: var(--cyan);
+        min-width: 3.5rem;
+        text-align: right;
+    }
+
+    .ctrl.green .ctrl-val { color: var(--green); }
+    .ctrl.amber .ctrl-val { color: var(--amber); }
+
+    input[type="range"] {
+        -webkit-appearance: none;
+        width: 100%;
+        height: 4px;
+        border-radius: 4px;
+        background: var(--surface2);
+        outline: none;
+        cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--cyan);
+        border: 2px solid var(--bg);
+        box-shadow: 0 0 8px var(--cyan-glow);
+        cursor: pointer;
+        transition: transform 0.1s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.3); }
+
+    .ctrl.green input[type="range"] { accent-color: var(--green); }
+    .ctrl.green input[type="range"]::-webkit-slider-thumb {
+        background: var(--green);
+        box-shadow: 0 0 8px rgba(52,211,153,0.5);
+    }
+
+    .ctrl.amber input[type="range"] { accent-color: var(--amber); }
+    .ctrl.amber input[type="range"]::-webkit-slider-thumb {
+        background: var(--amber);
+        box-shadow: 0 0 8px rgba(251,191,36,0.5);
+    }
+
+    /* ── Footer ── */
+    .footer {
+        text-align: center;
+        font-family: 'Space Mono', monospace;
+        font-size: 0.65rem;
+        color: var(--muted);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        padding-top: 1rem;
+        border-top: 1px solid var(--border);
+    }
+
+    /* ── Beat flash ── */
+    @keyframes beatFlash {
+        0% { opacity: 1; }
+        100% { opacity: 0; }
+    }
+
+    .beat-ring {
+        position: absolute;
+        right: 14px;
+        top: 10px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--cyan);
+        box-shadow: 0 0 10px var(--cyan);
+        opacity: 0;
+        z-index: 2;
+    }
+
+    .beat-ring.flash {
+        animation: beatFlash 0.3s ease-out forwards;
+    }
+
+    @media (max-width: 640px) {
+        .controls, .stats { grid-template-columns: 1fr; }
+        .header h1 { font-size: 1rem; }
+        .stat-val { font-size: 1.4rem; }
+    }
+</style>
+```
+
+</head>
+<body>
+<div class="shell">
+
+```
+<div class="header">
+    <h1>Simulador de Ondulatória</h1>
+    <div style="display:flex;align-items:center;gap:1rem;">
+        <div class="theme-toggle" id="themeToggle" title="Alternar tema">
+            <span class="toggle-icon" id="themeLabel">🌙</span>
+            <div class="toggle-track">
+                <div class="toggle-thumb"></div>
+            </div>
+            <span class="toggle-icon" id="themeLabelRight">☀️</span>
+        </div>
+        <span class="header-tag">v2.0 · @experimentajoao</span>
+    </div>
+</div>
+
+<div class="canvas-wrap">
+    <span class="canvas-label">Visualização da Onda</span>
+    <div class="beat-ring" id="beatRing"></div>
+    <div class="start-overlay" id="overlay">
+        <button class="start-btn" id="startBtn">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            Iniciar Simulador
+        </button>
+    </div>
+    <canvas id="waveCanvas"></canvas>
+</div>
+
+<div class="stats">
+    <div class="stat">
+        <div class="stat-val" id="dispFreq">1.00</div>
+        <div class="stat-unit">Frequência — Hz</div>
+    </div>
+    <div class="stat green">
+        <div class="stat-val" id="dispLambda">4.00</div>
+        <div class="stat-unit">Comp. de Onda — m</div>
+    </div>
+    <div class="stat amber">
+        <div class="stat-val" id="dispVelocity">4.00</div>
+        <div class="stat-unit">Velocidade — m/s</div>
+    </div>
+</div>
+
+<div class="controls">
+    <div class="ctrl">
+        <div class="ctrl-head">
+            <span class="ctrl-name">Frequência (Hz)</span>
+            <span class="ctrl-val" id="lblFreq">1.0</span>
+        </div>
+        <input type="range" id="freqSlider" min="0.5" max="5" step="0.1" value="1">
+    </div>
+    <div class="ctrl green">
+        <div class="ctrl-head">
+            <span class="ctrl-name">Comp. de Onda (m)</span>
+            <span class="ctrl-val" id="lblLambda">4.0</span>
+        </div>
+        <input type="range" id="lambdaSlider" min="2" max="10" step="0.1" value="4">
+    </div>
+    <div class="ctrl amber">
+        <div class="ctrl-head">
+            <span class="ctrl-name">Amplitude / Volume (%)</span>
+            <span class="ctrl-val" id="lblAmp">50</span>
+        </div>
+        <input type="range" id="ampSlider" min="0" max="100" step="1" value="50">
+    </div>
+</div>
+
+<div class="footer">Desenvolvido por @experimentajoao · Física Ondulatória</div>
+```
+
+</div>
+
+<script>
+    const canvas  = document.getElementById('waveCanvas');
+    const ctx     = canvas.getContext('2d');
+    const overlay = document.getElementById('overlay');
+    const startBtn= document.getElementById('startBtn');
+    const beatRing= document.getElementById('beatRing');
+
+    const freqSlider   = document.getElementById('freqSlider');
+    const lambdaSlider = document.getElementById('lambdaSlider');
+    const ampSlider    = document.getElementById('ampSlider');
+
+    const dispFreq     = document.getElementById('dispFreq');
+    const dispLambda   = document.getElementById('dispLambda');
+    const dispVelocity = document.getElementById('dispVelocity');
+    const lblFreq      = document.getElementById('lblFreq');
+    const lblLambda    = document.getElementById('lblLambda');
+    const lblAmp       = document.getElementById('lblAmp');
+
+    let W, H;
+    let audioCtx  = null;
+    let isRunning = false;
+
+    // Wave params
+    let frequency = parseFloat(freqSlider.value);
+    let lambda    = parseFloat(lambdaSlider.value);
+    let amplitude = parseFloat(ampSlider.value) / 100;
+
+    // Timing — use absolute audioCtx time for audio sync, performance.now for canvas
+    let startAudioTime = 0;
+    let animStartTime  = 0;
+    let rafId = null;
+
+    // ── Theme toggle ─────────────────────────────────────────────────────
+    const themeToggle = document.getElementById('themeToggle');
+    let isLight = false;
+
+    themeToggle.addEventListener('click', () => {
+        isLight = !isLight;
+        document.documentElement.classList.toggle('light', isLight);
+        if (!isRunning) drawWave(0, lambda * 40);
+    });
+
+    // ── Resize ──────────────────────────────────────────────────────────
+    function resizeCanvas() {
+        canvas.width  = canvas.clientWidth;
+        canvas.height = canvas.clientHeight;
+        W = canvas.width;
+        H = canvas.height;
+    }
+    window.addEventListener('resize', () => { resizeCanvas(); if (!isRunning) drawWave(0); });
+    resizeCanvas();
+
+    // ── Audio ────────────────────────────────────────────────────────────
+    function initAudio() {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        startAudioTime = audioCtx.currentTime;
+        isRunning = true;
+        overlay.classList.add('hidden');
+        animStartTime = performance.now();
+        rafId = requestAnimationFrame(animate);
+    }
+    startBtn.addEventListener('click', initAudio);
+
+    function playBeat() {
+        if (!audioCtx || amplitude === 0) return;
+        const t   = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const g   = audioCtx.createGain();
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(200, t);
+        osc.frequency.exponentialRampToValueAtTime(60, t + 0.12);
+        g.gain.setValueAtTime(amplitude * 0.6, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        osc.start(t);
+        osc.stop(t + 0.15);
+
+        // Visual flash
+        beatRing.classList.remove('flash');
+        void beatRing.offsetWidth;
+        beatRing.classList.add('flash');
+    }
+
+    // ── Sliders ──────────────────────────────────────────────────────────
+    function updateAll() {
+        frequency = parseFloat(freqSlider.value);
+        lambda    = parseFloat(lambdaSlider.value);
+        amplitude = parseFloat(ampSlider.value) / 100;
+
+        const v = (lambda * frequency).toFixed(2);
+        dispFreq.textContent     = frequency.toFixed(2);
+        dispLambda.textContent   = lambda.toFixed(2);
+        dispVelocity.textContent = v;
+        lblFreq.textContent      = frequency.toFixed(1);
+        lblLambda.textContent    = lambda.toFixed(1);
+        lblAmp.textContent       = ampSlider.value;
+
+        // When params change, keep time reference consistent
+        if (audioCtx) startAudioTime = audioCtx.currentTime;
+        animStartTime = performance.now();
+    }
+
+    freqSlider.addEventListener('input',   updateAll);
+    lambdaSlider.addEventListener('input', updateAll);
+    ampSlider.addEventListener('input',    updateAll);
+
+    // ── Animation loop ───────────────────────────────────────────────────
+    /*
+     *  KEY SYNC STRATEGY:
+     *  We drive everything from a single `phase` value:
+     *    phase = 2π · f · t
+     *
+     *  The canvas wave is:  y = A · sin(kx - phase)
+     *  The dot sits at x = W/2, so its y = A · sin(k·W/2 - phase)
+     *
+     *  The beat fires exactly when the dot is at its PEAK (sin = 1),
+     *  i.e., when (k·W/2 - phase) = π/2 + 2πn
+     *  → phase = k·W/2 - π/2 + 2πn
+     *
+     *  To keep it simple we detect zero-crossing of cos(phase - phaseOffset)
+     *  going from positive to negative, which is the crest passing the dot.
+     */
+
+    let lastSin = 0;
+
+    function animate(now) {
+        if (!isRunning) return;
+
+        const elapsed = (now - animStartTime) / 1000;
+        const phase   = 2 * Math.PI * frequency * elapsed;
+
+        // Dot position at canvas center: sin(kx - phase) where x = W/2
+        const pixelsPerMeter = 40;
+        const waveLengthPx   = lambda * pixelsPerMeter;
+        const kHalf          = (W / 2 / waveLengthPx) * 2 * Math.PI;
+        const dotAngle       = kHalf - phase;           // argument of sin at dot
+        const curSin         = Math.sin(dotAngle);
+
+        // Detect CREST: sin goes through +1 (rising zero-crossing of cos)
+        // We fire when cos transitions from negative to positive (sin at peak)
+        const curCos  = Math.cos(dotAngle);
+        if (lastSin < 0.9 && curSin >= 0.9) {           // dot near crest
+            // fire very close to the actual peak — within one frame
+        }
+
+        // Better detection: fire when sin crosses from below 1 to after 1
+        // Use derivative sign change: when sin was < 1 and now ≥ peak
+        // Simplest robust method: detect when dot passes through peak
+        // We watch the derivative (cos): when cos crosses 0 from + to -
+        // that means sin just reached its maximum → BEAT!
+        const prevCos = lastCos ?? 1;
+        if (prevCos > 0 && curCos <= 0) {
+            playBeat();
+        }
+        lastCos = curCos;
+
+        drawWave(phase, waveLengthPx);
+        rafId = requestAnimationFrame(animate);
+    }
+
+    let lastCos = 1;
+
+    // ── Drawing ──────────────────────────────────────────────────────────
+    function drawWave(phase, waveLengthPx) {
+        ctx.clearRect(0, 0, W, H);
+
+        const light = document.documentElement.classList.contains('light');
+        const C_wave1    = light ? '#0284c7' : '#38bdf8';
+        const C_wave2    = light ? '#059669' : '#34d399';
+        const C_glow     = light ? 'rgba(2,132,199,0.10)' : 'rgba(56,189,248,0.12)';
+        const C_axis     = light ? 'rgba(2,132,199,0.15)' : 'rgba(56,189,248,0.06)';
+        const C_dash     = light ? 'rgba(2,132,199,0.18)' : 'rgba(56,189,248,0.15)';
+        const C_dotGlow1 = light ? 'rgba(2,132,199,0.25)' : 'rgba(56,189,248,0.35)';
+        const C_dotCore  = light ? '#0f172a' : '#fff';
+        const C_dotRing  = light ? '#0284c7' : '#38bdf8';
+        const C_shadow   = light ? '#0284c7' : '#38bdf8';
+
+        const maxAmp = (H / 2) * 0.75;
+        const curAmp = maxAmp * amplitude;
+        const wlPx   = waveLengthPx || (lambda * 40);
+        const k2pi   = (2 * Math.PI) / wlPx;
+
+        // Axis line
+        ctx.strokeStyle = C_axis;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2);
+        ctx.stroke();
+
+        // Wave glow
+        ctx.beginPath();
+        ctx.strokeStyle = C_glow;
+        ctx.lineWidth = 14;
+        ctx.lineJoin = 'round';
+        for (let x = 0; x <= W; x += 2) {
+            const y = H / 2 - curAmp * Math.sin(k2pi * x - phase);
+            x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Wave core
+        ctx.beginPath();
+        const grad = ctx.createLinearGradient(0, 0, W, 0);
+        grad.addColorStop(0,    light ? 'rgba(2,132,199,0.3)'  : 'rgba(56,189,248,0.3)');
+        grad.addColorStop(0.35, C_wave1);
+        grad.addColorStop(0.65, C_wave2);
+        grad.addColorStop(1,    light ? 'rgba(5,150,105,0.3)'  : 'rgba(52,211,153,0.3)');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth   = 2.5;
+        ctx.shadowBlur  = light ? 4 : 8;
+        ctx.shadowColor = C_shadow;
+        for (let x = 0; x <= W; x++) {
+            const y = H / 2 - curAmp * Math.sin(k2pi * x - phase);
+            x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Center dashed line
+        ctx.strokeStyle = C_dash;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Dot
+        const dotY  = H / 2 - curAmp * Math.sin(k2pi * (W / 2) - phase);
+        const glowR = 18 + 4 * Math.abs(Math.sin(k2pi * (W / 2) - phase));
+        const radialG = ctx.createRadialGradient(W/2, dotY, 0, W/2, dotY, glowR);
+        radialG.addColorStop(0, C_dotGlow1);
+        radialG.addColorStop(1, 'rgba(56,189,248,0)');
+        ctx.beginPath();
+        ctx.fillStyle = radialG;
+        ctx.arc(W / 2, dotY, glowR, 0, 2 * Math.PI);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.shadowBlur  = light ? 8 : 15;
+        ctx.shadowColor = C_shadow;
+        ctx.fillStyle   = C_dotCore;
+        ctx.arc(W / 2, dotY, 6, 0, 2 * Math.PI);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.strokeStyle = C_dotRing;
+        ctx.lineWidth   = 1.5;
+        ctx.arc(W / 2, dotY, 9, 0, 2 * Math.PI);
+        ctx.stroke();
+        ctx.shadowBlur  = 0;
+    }
+
+    // Initial render
+    updateAll();
+    drawWave(0, lambda * 40);
+</script>
+
+</body>
+</html>
