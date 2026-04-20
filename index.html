@@ -502,8 +502,12 @@
     const lblAmp       = document.getElementById('lblAmp');
 
     let W, H;
-    let audioCtx  = null;
-    let isRunning = false;
+    let audioCtx    = null;
+    let oscillator  = null;
+    let subOsc      = null;
+    let gainNode    = null;
+    let filterNode  = null;
+    let isRunning   = false;
 
     // Wave params
     let frequency = parseFloat(freqSlider.value);
@@ -539,6 +543,31 @@
     function initAudio() {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         startAudioTime = audioCtx.currentTime;
+
+        // Continuous tone: main oscillator + detuned sub-oscillator through
+        // a low-pass filter. Frequency drives pitch, wavelength drives
+        // brightness (via velocity v = λ·f) and the detune of the sub-osc,
+        // and amplitude drives the output gain.
+        oscillator = audioCtx.createOscillator();
+        subOsc     = audioCtx.createOscillator();
+        gainNode   = audioCtx.createGain();
+        filterNode = audioCtx.createBiquadFilter();
+
+        oscillator.type   = 'sine';
+        subOsc.type       = 'triangle';
+        filterNode.type   = 'lowpass';
+        filterNode.Q.value = 1;
+
+        oscillator.connect(filterNode);
+        subOsc.connect(filterNode);
+        filterNode.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+
+        gainNode.gain.value = 0;
+        applyAudioParams(0.05);
+        oscillator.start();
+        subOsc.start();
+
         isRunning = true;
         overlay.classList.add('hidden');
         animStartTime = performance.now();
@@ -546,22 +575,22 @@
     }
     startBtn.addEventListener('click', initAudio);
 
-    function playBeat() {
-        if (!audioCtx || amplitude === 0) return;
-        const t   = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const g   = audioCtx.createGain();
-        osc.connect(g);
-        g.connect(audioCtx.destination);
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(200, t);
-        osc.frequency.exponentialRampToValueAtTime(60, t + 0.12);
-        g.gain.setValueAtTime(amplitude * 0.6, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-        osc.start(t);
-        osc.stop(t + 0.15);
+    function applyAudioParams(ramp = 0.08) {
+        if (!audioCtx || !oscillator) return;
+        const t        = audioCtx.currentTime;
+        const velocity = lambda * frequency;
+        const audioHz  = 80 * frequency;              // 40–400 Hz pitch
+        const subHz    = audioHz * (lambda / 4);      // wavelength shapes harmony
+        const cutoff   = 200 + 180 * velocity;        // brightness ~ velocity
+        const vol      = amplitude * 0.25;
 
-        // Visual flash
+        oscillator.frequency.linearRampToValueAtTime(audioHz, t + ramp);
+        subOsc.frequency.linearRampToValueAtTime(subHz, t + ramp);
+        filterNode.frequency.linearRampToValueAtTime(cutoff, t + ramp);
+        gainNode.gain.linearRampToValueAtTime(vol, t + ramp);
+    }
+
+    function pulseBeatRing() {
         beatRing.classList.remove('flash');
         void beatRing.offsetWidth;
         beatRing.classList.add('flash');
@@ -584,6 +613,7 @@
         // When params change, keep time reference consistent
         if (audioCtx) startAudioTime = audioCtx.currentTime;
         animStartTime = performance.now();
+        applyAudioParams();
     }
 
     freqSlider.addEventListener('input',   updateAll);
@@ -591,60 +621,27 @@
     ampSlider.addEventListener('input',    updateAll);
 
     // ── Animation loop ───────────────────────────────────────────────────
-    /*
-     *  KEY SYNC STRATEGY:
-     *  We drive everything from a single `phase` value:
-     *    phase = 2π · f · t
-     *
-     *  The canvas wave is:  y = A · sin(kx - phase)
-     *  The dot sits at x = W/2, so its y = A · sin(k·W/2 - phase)
-     *
-     *  The beat fires exactly when the dot is at its PEAK (sin = 1),
-     *  i.e., when (k·W/2 - phase) = π/2 + 2πn
-     *  → phase = k·W/2 - π/2 + 2πn
-     *
-     *  To keep it simple we detect zero-crossing of cos(phase - phaseOffset)
-     *  going from positive to negative, which is the crest passing the dot.
-     */
-
-    let lastSin = 0;
+    // Phase is driven by a single value (phase = 2π·f·t). The canvas wave is
+    // y = A·sin(kx − phase); the centre dot crest fires a visual pulse each
+    // time cos(dotAngle) crosses zero from positive to negative.
+    let lastCos = 1;
 
     function animate(now) {
         if (!isRunning) return;
 
-        const elapsed = (now - animStartTime) / 1000;
-        const phase   = 2 * Math.PI * frequency * elapsed;
-
-        // Dot position at canvas center: sin(kx - phase) where x = W/2
+        const elapsed        = (now - animStartTime) / 1000;
+        const phase          = 2 * Math.PI * frequency * elapsed;
         const pixelsPerMeter = 40;
         const waveLengthPx   = lambda * pixelsPerMeter;
-        const kHalf          = (W / 2 / waveLengthPx) * 2 * Math.PI;
-        const dotAngle       = kHalf - phase;           // argument of sin at dot
-        const curSin         = Math.sin(dotAngle);
+        const dotAngle       = (W / 2 / waveLengthPx) * 2 * Math.PI - phase;
+        const curCos         = Math.cos(dotAngle);
 
-        // Detect CREST: sin goes through +1 (rising zero-crossing of cos)
-        // We fire when cos transitions from negative to positive (sin at peak)
-        const curCos  = Math.cos(dotAngle);
-        if (lastSin < 0.9 && curSin >= 0.9) {           // dot near crest
-            // fire very close to the actual peak — within one frame
-        }
-
-        // Better detection: fire when sin crosses from below 1 to after 1
-        // Use derivative sign change: when sin was < 1 and now ≥ peak
-        // Simplest robust method: detect when dot passes through peak
-        // We watch the derivative (cos): when cos crosses 0 from + to -
-        // that means sin just reached its maximum → BEAT!
-        const prevCos = lastCos ?? 1;
-        if (prevCos > 0 && curCos <= 0) {
-            playBeat();
-        }
+        if (lastCos > 0 && curCos <= 0) pulseBeatRing();
         lastCos = curCos;
 
         drawWave(phase, waveLengthPx);
         rafId = requestAnimationFrame(animate);
     }
-
-    let lastCos = 1;
 
     // ── Drawing ──────────────────────────────────────────────────────────
     function drawWave(phase, waveLengthPx) {
